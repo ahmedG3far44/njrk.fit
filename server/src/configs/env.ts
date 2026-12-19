@@ -35,17 +35,22 @@ const envSchema = z.object({
     .string()
     .default(process.env.STRIPE_FAMILY_PRICE_ID || ""),
 
-  JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
+  JWT_SECRET: z
+    .string()
+    .min(32, "JWT_SECRET must be at least 32 characters")
+    .default("CHANGE_ME_jwt_secret_min_32_chars_000000"),
   JWT_EXPIRATION: z.string().default("1h"),
 
   JWT_REFRESH_SECRET: z
     .string()
-    .min(32, "JWT_REFRESH_SECRET must be at least 32 characters"),
+    .min(32, "JWT_REFRESH_SECRET must be at least 32 characters")
+    .default("CHANGE_ME_jwt_refresh_secret_min_32_chars"),
   JWT_REFRESH_EXPIRATION: z.string().default("7d"),
 
   JWT_ADMIN_SECRET: z
     .string()
-    .min(32, "JWT_ADMIN_SECRET must be at least 32 characters"),
+    .min(32, "JWT_ADMIN_SECRET must be at least 32 characters")
+    .default("CHANGE_ME_jwt_admin_secret_min_32_chars0"),
   JWT_ADMIN_EXPIRATION: z.string().default("24h"),
 
   ADMIN_EMAIL: z.string().email().optional(),
