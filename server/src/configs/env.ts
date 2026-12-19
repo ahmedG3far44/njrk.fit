@@ -51,6 +51,20 @@ const envSchema = z.object({
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().min(8).optional(),
 
+  // Demo accounts created by `npm run seed` (mirrored in client/.env)
+  DEMO_USER_EMAIL: z
+    .string()
+    .default(process.env.DEMO_USER_EMAIL || "demo@njerka.fit"),
+  DEMO_USER_PASSWORD: z
+    .string()
+    .default(process.env.DEMO_USER_PASSWORD || "Demo@12345"),
+  DEMO_FAMILY_EMAIL: z
+    .string()
+    .default(process.env.DEMO_FAMILY_EMAIL || "family@njerka.fit"),
+  DEMO_FAMILY_PASSWORD: z
+    .string()
+    .default(process.env.DEMO_FAMILY_PASSWORD || "Family@12345"),
+
   CLOUDINARY_NAME: z.string().default(process.env.CLOUDINARY_NAME || ""),
   CLOUDINARY_API_KEY: z.string().default(process.env.CLOUDINARY_API_KEY || ""),
   CLOUDINARY_API_SECRET: z

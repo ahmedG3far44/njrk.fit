@@ -24,3 +24,7 @@ Thumbs.db
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Examples are tracked; real .env files stay local
+!client/.env.example
+!server/.env.example

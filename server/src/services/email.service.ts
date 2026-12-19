@@ -2,6 +2,11 @@ import { env } from "../configs/env";
 import { resend } from "../configs/resend";
 
 export const sendEmail = async (html: string, to: string, subject: string) => {
+  if (!env.RESEND_API_KEY) {
+    console.warn(`RESEND_API_KEY is not set; skipping email "${subject}" to ${to}.`);
+    return;
+  }
+
   const mailOptions = {
     from: env.EMAIL_FROM,
     to,
