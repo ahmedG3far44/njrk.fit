@@ -1,6 +1,15 @@
 import { z } from "zod";
-import { encode } from "@toon-format/toon";
 import { env } from "../configs/env";
+
+// @toon-format/toon is ESM-only; load it via dynamic import so CommonJS/Vercel bundling works.
+let _encode: ((input: unknown, options?: unknown) => string) | null = null;
+const encodeToon = async (input: unknown): Promise<string> => {
+  if (!_encode) {
+    const mod = await import("@toon-format/toon");
+    _encode = mod.encode as (input: unknown, options?: unknown) => string;
+  }
+  return _encode(input);
+};
 import {
   calculateBMR,
   calculateTDEE,
@@ -215,17 +224,17 @@ const normalizeLLMOutput = (data: any) => {
   return data;
 };
 
-const generateWorkoutPlanPrompt = (
+const generateWorkoutPlanPrompt = async (
   user: UserContext,
   training_days: number,
   training_program: string,
   duration: number = 60,
   language: "en" | "ar" = "en",
-): string => {
+): Promise<string> => {
   const isArabic = language === "ar";
   const activityLevel = user.activityLevel || "moderate";
 
-  const toonContext = encode({
+  const toonContext = await encodeToon({
     userProfile: {
       name: user.name,
       activityLevel,
@@ -364,7 +373,7 @@ Output JSON only:
   return langPrompt;
 };
 
-const generateMealPlanPrompt = (
+const generateMealPlanPrompt = async (
   user: UserContext,
   mealsCount: number = 3,
   snacksCount: number = 0,
@@ -372,7 +381,7 @@ const generateMealPlanPrompt = (
   repeatMealsEveryDay: boolean = false,
   language: "en" | "ar" = "en",
   specificDay?: number,
-): string => {
+): Promise<string> => {
   const isArabic = language === "ar";
   const bmr = calculateBMR(user);
   const tdee = calculateTDEE(user, bmr);
@@ -396,7 +405,7 @@ const generateMealPlanPrompt = (
   const expectedMeals = mealsCount * daysToGenerate;
   const expectedSnacks = snacksCount * daysToGenerate;
 
-  const toonContext = encode({
+  const toonContext = await encodeToon({
     userProfile: {
       name: user.name,
       targetDailyCaloriesKcal: calories,
@@ -496,7 +505,7 @@ export const generateMealPlan = async (
   const isArabic = language === "ar";
 
   if (repeatMealsEveryDay) {
-    const prompt = generateMealPlanPrompt(
+    const prompt = await generateMealPlanPrompt(
       user,
       mealsCount,
       snacksCount,
@@ -550,9 +559,9 @@ export const generateMealPlan = async (
   }
 
   // Generate 7 days of meals in parallel for extremely low latency and high quality
-  const promises = Array.from({ length: 7 }, (_, i) => {
+  const promises = Array.from({ length: 7 }, async (_, i) => {
     const dayNum = i + 1;
-    const prompt = generateMealPlanPrompt(
+    const prompt = await generateMealPlanPrompt(
       user,
       mealsCount,
       snacksCount,
@@ -621,7 +630,7 @@ export const generateWorkoutPlan = async (
   duration: number = 60,
   language: "en" | "ar" = "en",
 ): Promise<WorkoutPlanResponse> => {
-  const prompt = generateWorkoutPlanPrompt(
+  const prompt = await generateWorkoutPlanPrompt(
     user,
     trainingDays,
     trainingProgram,
@@ -644,6 +653,7 @@ export const refineMeal = async (
   language: "en" | "ar" = "en",
 ): Promise<MealPlanRefineResponse> => {
   const isArabic = language === "ar";
+  const mealToon = await encodeToon(currentMeal);
   const prompt = isArabic
     ? `
 أعد JSON صالح فقط.
@@ -664,7 +674,7 @@ ${mealSchema.toString()}
   * يُمنع منعاً باتاً استخدام أي وحدات أخرى مثل "كوب"، "ملعقة"، "رشة"، "حفنة"، إلخ.
 
 الوجبة (TOON):
-${encode(currentMeal)}
+${mealToon}
 
 طلب المستخدم:
 ${refinementPrompt}
@@ -688,7 +698,7 @@ Rules:
   * NEVER use any other units like "cup", "tbsp", "tsp", "handful", etc.
 
 Meal (TOON format):
-${encode(currentMeal)}
+${mealToon}
 
 User request:
 ${refinementPrompt}
@@ -703,6 +713,7 @@ export const regenerateMeal = async (
   language: "en" | "ar" = "en",
 ): Promise<MealPlanRefineResponse> => {
   const isArabic = language === "ar";
+  const mealToon = await encodeToon(meal);
   const prompt = isArabic
     ? `
 أنت خبير تغذية بالذكاء الاصطناعي.
@@ -734,7 +745,7 @@ ${mealSchema.toString()}
 الصيام: ${Boolean(user.isFasting)}
 
 الوجبة الأصلية (TOON):
-${encode(meal)}
+${mealToon}
 `
     : `
 You are a professional nutritionist AI.
@@ -782,7 +793,7 @@ Fasting:
 ${Boolean(user.isFasting)}
 
 ORIGINAL MEAL (TOON format):
-${encode(meal)}
+${mealToon}
 `;
   return callLLMWithRecovery(prompt, mealSchema, undefined, language);
 };
