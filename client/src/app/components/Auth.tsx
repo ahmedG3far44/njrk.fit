@@ -6,7 +6,6 @@ import { motion } from 'motion/react';
 import { useAuth } from '../context/AuthProvider';
 import { toast } from 'sonner';
 import { api, ApiError } from '../lib/api';
-import { adminApi, AdminApiError, type AdminUser } from '../admin/lib/adminApi';
 import { API_BASE_URL } from '../lib/apiConfig';
 import { demoCredentials } from '../lib/demoCredentials';
 import NjerkaLogo from './NjerkaLogo';
@@ -14,7 +13,7 @@ import { Button } from './ui/button';
 
 
 interface AuthProps { 
-  onLogin: () => void;
+  onLogin: (needsOnboarding: boolean) => void;
   onRegister: () => void;
   initialView?: 'login' | 'register';
 }
@@ -83,9 +82,12 @@ export const Auth: React.FC<AuthProps> = ({ onLogin, onRegister, initialView = '
 
     try {
       if (view === 'login') {
-        await login({ email: formData.email, password: formData.password });
+        const { needsOnboarding } = await login({
+          email: formData.email,
+          password: formData.password,
+        });
         toast.success(t('auth.loginSuccess'));
-        onLogin();
+        onLogin(needsOnboarding);
       } else {
         const { needsOnboarding } = await register({
           email: formData.email,
@@ -96,7 +98,7 @@ export const Auth: React.FC<AuthProps> = ({ onLogin, onRegister, initialView = '
         if (needsOnboarding) {
           onRegister();
         } else {
-          onLogin();
+          onLogin(false);
         }
       }
     } catch (error: unknown) {
@@ -159,7 +161,6 @@ export const Auth: React.FC<AuthProps> = ({ onLogin, onRegister, initialView = '
   };
 
   const getErrorMessage = (error: unknown): string => {
-    if (error instanceof AdminApiError) return t('auth.invalidCredentials');
     if (error instanceof ApiError) {
       const data = error.data;
       if (data && typeof data === 'object' && 'error' in data) {
@@ -176,36 +177,14 @@ export const Auth: React.FC<AuthProps> = ({ onLogin, onRegister, initialView = '
     setIsLoading(true);
     setErrors({});
     try {
-      await login({
+      const { needsOnboarding } = await login({
         email: demoCredentials.user.email,
         password: demoCredentials.user.password,
       });
       toast.success(t('auth.demoLoginSuccess'));
-      onLogin();
+      onLogin(needsOnboarding);
     } catch (error: unknown) {
       toast.error(`${t('auth.demoLoginFailed')}: ${getErrorMessage(error)}`);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleAdminLogin = async () => {
-    setIsLoading(true);
-    setErrors({});
-    try {
-      const response = await adminApi.post<{ token: string; admin: AdminUser }>(
-        '/admin/auth/login',
-        {
-          email: demoCredentials.admin.email,
-          password: demoCredentials.admin.password,
-        },
-      );
-      adminApi.setToken(response.token);
-      adminApi.setAdminUser(response.admin);
-      toast.success(t('auth.adminLoginSuccess'));
-      navigate('/admin/dashboard');
-    } catch (error: unknown) {
-      toast.error(`${t('auth.adminLoginFailed')}: ${getErrorMessage(error)}`);
     } finally {
       setIsLoading(false);
     }
@@ -333,7 +312,7 @@ export const Auth: React.FC<AuthProps> = ({ onLogin, onRegister, initialView = '
                 <User className="h-5 w-5 text-gray-500" />
                 <span>{t('auth.demoLogin')}</span>
               </Button>
-              <Button variant="secondary" className="w-full" type="button" onClick={handleAdminLogin} disabled={isLoading}>
+              <Button variant="secondary" className="w-full" type="button" onClick={() => navigate('/admin/login')}>
                 <Shield className="h-5 w-5 text-gray-500" />
                 <span>{t('auth.adminLogin')}</span>
               </Button>

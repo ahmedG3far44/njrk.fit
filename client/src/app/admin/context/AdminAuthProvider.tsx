@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { adminApi, type AdminUser } from '../lib/adminApi';
 
 interface AdminCredentials {
@@ -24,38 +24,54 @@ const AdminAuthContext = createContext<AdminAuthContextValue | undefined>(undefi
 export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [admin, setAdmin] = useState<AdminUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Prevents an old session check from clearing a newer successful login.
+  const sessionGenerationRef = useRef(0);
 
   const clearSession = useCallback(() => {
+    sessionGenerationRef.current += 1;
     setAdmin(null);
+    setIsLoading(false);
     adminApi.removeToken();
     adminApi.removeAdminUser();
   }, []);
 
   const loadSession = useCallback(async () => {
+    const generation = sessionGenerationRef.current;
+
     const storedAdmin = adminApi.getAdminUser();
-    if (storedAdmin) {
+    if (storedAdmin && generation === sessionGenerationRef.current) {
       setAdmin(storedAdmin);
     }
 
     const token = adminApi.getToken();
     if (!token) {
-      setIsLoading(false);
+      if (generation === sessionGenerationRef.current) setIsLoading(false);
       return;
     }
 
     try {
       const response = await adminApi.get<{ admin: AdminUser }>('/admin/auth/me');
+
+      if (generation !== sessionGenerationRef.current) return;
+
       setAdmin(response.admin);
       adminApi.setAdminUser(response.admin);
     } catch {
+      if (generation !== sessionGenerationRef.current) return;
       clearSession();
     } finally {
-      setIsLoading(false);
+      if (generation === sessionGenerationRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [clearSession]);
 
   const login = useCallback(async (credentials: AdminCredentials) => {
     const response = await adminApi.post<AdminLoginResponse>('/admin/auth/login', credentials);
+
+    // Invalidate any session check that started before this login.
+    sessionGenerationRef.current += 1;
+    setIsLoading(false);
     adminApi.setToken(response.token);
     adminApi.setAdminUser(response.admin);
     setAdmin(response.admin);

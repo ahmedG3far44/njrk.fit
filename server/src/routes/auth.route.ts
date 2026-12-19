@@ -7,7 +7,11 @@ import {
   resetPasswordSchema,
 } from "../dtos/auth.dto";
 import * as authService from "../services/auth.service";
-import { env } from "../configs/env";
+import { env, primaryClientUrl } from "../configs/env";
+import {
+  clearAuthCookieOptions,
+  getAuthCookieOptions,
+} from "../configs/cookie";
 import { jwtUtils } from "../utils/jwt";
 import {
   authMiddleware,
@@ -20,42 +24,30 @@ import { sendEmail, sendSubscriptionEmail } from "../services/email.service";
 
 const router = Router();
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const setAuthCookies = (
   res: Response,
   accessToken: string,
   refreshToken: string,
   googleAccessToken?: string,
 ) => {
-  const isProduction = env.NODE_ENV === "production";
-
-  res.cookie("accessToken", accessToken, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: "strict",
-    maxAge: 24 * 60 * 60 * 1000, // 24 hours
-  });
-
-  res.cookie("refreshToken", refreshToken, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: "strict",
-    maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
-  });
+  res.cookie("accessToken", accessToken, getAuthCookieOptions(DAY_MS));
+  res.cookie("refreshToken", refreshToken, getAuthCookieOptions(30 * DAY_MS));
 
   if (googleAccessToken) {
-    res.cookie("googleAccessToken", googleAccessToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: "strict",
-      maxAge: 24 * 60 * 60 * 1000, // 24 hours
-    });
+    res.cookie(
+      "googleAccessToken",
+      googleAccessToken,
+      getAuthCookieOptions(DAY_MS),
+    );
   }
 };
 
 const clearAuthCookies = (res: Response) => {
-  res.clearCookie("accessToken");
-  res.clearCookie("refreshToken");
-  res.clearCookie("googleAccessToken");
+  res.clearCookie("accessToken", clearAuthCookieOptions);
+  res.clearCookie("refreshToken", clearAuthCookieOptions);
+  res.clearCookie("googleAccessToken", clearAuthCookieOptions);
 };
 
 interface GoogleUserProfile {
@@ -95,7 +87,7 @@ router.get(
     const code = req.query.code as string;
     const state = req.query.state as string;
     const redirectUri = `${(env.API_URL || "http://localhost:8080").replace(/\/api\/?$/, "")}/api/auth/google/callback`;
-    const clientUrl = env.CLIENT_URL;
+    const clientUrl = primaryClientUrl;
 
     if (!code) {
       return res.status(400).json({ error: "Missing authorization code" });
@@ -137,12 +129,11 @@ router.get(
         }
         await User.findByIdAndUpdate(userId, { $set: fitUpdate });
 
-        res.cookie("googleAccessToken", data.access_token, {
-          httpOnly: true,
-          secure: env.NODE_ENV === "production",
-          sameSite: "strict",
-          maxAge: 24 * 60 * 60 * 1000,
-        });
+        res.cookie(
+          "googleAccessToken",
+          data.access_token,
+          getAuthCookieOptions(DAY_MS),
+        );
 
         return res.redirect(`${clientUrl}/dashboard/progress`);
       }
@@ -247,7 +238,7 @@ router.post(
 
       setAuthCookies(res, result.accessToken!, result.refreshToken!);
 
-      const clientUrl = env.CLIENT_URL;
+      const clientUrl = primaryClientUrl;
       const redirectPath = !result.user!.onboardingCompleted
         ? "/onboarding"
         : "/dashboard/insights";
@@ -348,7 +339,7 @@ router.post(
 
       setAuthCookies(res, result.accessToken!, result.refreshToken!);
 
-      const clientUrl = env.CLIENT_URL;
+      const clientUrl = primaryClientUrl;
       const redirectPath = !result.user!.onboardingCompleted
         ? "/onboarding"
         : "/dashboard/insights";
@@ -375,12 +366,11 @@ router.post(
 
       const newAccessToken = jwtUtils.generateAccessToken(payload);
 
-      res.cookie("accessToken", newAccessToken, {
-        httpOnly: true,
-        secure: env.NODE_ENV === "production",
-        sameSite: "strict",
-        maxAge: 24 * 60 * 60 * 1000,
-      });
+      res.cookie(
+        "accessToken",
+        newAccessToken,
+        getAuthCookieOptions(DAY_MS),
+      );
       res.status(200).json({ message: "Token refreshed successfully" });
     } catch (error) {
       clearAuthCookies(res);
@@ -495,7 +485,7 @@ router.post(
 
       res.status(201).json({
         message: "User onboarded successfully",
-        redirect: `${env.CLIENT_URL}/dashboard/insights`,
+        redirect: `${primaryClientUrl}/dashboard/insights`,
       });
     } catch (error) {
       next(error);

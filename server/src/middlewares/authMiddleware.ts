@@ -2,6 +2,10 @@ import { Request, Response, NextFunction } from "express";
 
 import User from "../models/user.model";
 import { jwtUtils } from "../utils/jwt";
+import {
+  clearAuthCookieOptions,
+  getAuthCookieOptions,
+} from "../configs/cookie";
 
 export interface AuthRequest extends Request {
   user?: {
@@ -63,8 +67,8 @@ export const authMiddleware = async (
       const user = await User.findById(refreshPayload?._id);
 
       if (!user) {
-        res.clearCookie("accessToken");
-        res.clearCookie("refreshToken");
+        res.clearCookie("accessToken", clearAuthCookieOptions);
+        res.clearCookie("refreshToken", clearAuthCookieOptions);
         return res.status(401).json({ error: "User not found" });
       }
 
@@ -82,18 +86,17 @@ export const authMiddleware = async (
 
       const newAccessToken = jwtUtils.generateAccessToken(userPayload);
 
-      res.cookie("accessToken", newAccessToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "strict",
-        maxAge: 24 * 60 * 60 * 1000,
-      });
+      res.cookie(
+        "accessToken",
+        newAccessToken,
+        getAuthCookieOptions(24 * 60 * 60 * 1000),
+      );
 
       (req as AuthRequest).user = userPayload;
       return next();
     } catch (refreshError) {
-      res.clearCookie("accessToken");
-      res.clearCookie("refreshToken");
+      res.clearCookie("accessToken", clearAuthCookieOptions);
+      res.clearCookie("refreshToken", clearAuthCookieOptions);
       return res.status(401).json({
         error: "Session expired. Please log in again.",
         code: "SESSION_EXPIRED",

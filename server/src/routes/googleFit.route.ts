@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { AuthRequest, authMiddleware } from '../middlewares/authMiddleware';
 import { getWeeklySteps } from '../services/googleFit.service';
-import { env } from '../configs/env';
+import { getAuthCookieOptions } from '../configs/cookie';
 
 const router = Router();
 
@@ -21,12 +21,11 @@ router.get(
       const result = await getWeeklySteps(userId, currentAccessToken || '');
 
       if (result.refreshedAccessToken) {
-        res.cookie('googleAccessToken', result.refreshedAccessToken, {
-          httpOnly: true,
-          secure: env.NODE_ENV === 'production',
-          sameSite: 'strict',
-          maxAge: 24 * 60 * 60 * 1000,
-        });
+        res.cookie(
+          'googleAccessToken',
+          result.refreshedAccessToken,
+          getAuthCookieOptions(24 * 60 * 60 * 1000),
+        );
       }
 
       res.json(result);

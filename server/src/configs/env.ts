@@ -11,6 +11,8 @@ const envSchema = z.object({
   CLIENT_URL: z
     .string()
     .default(process.env.CLIENT_URL || "http://localhost:5173"),
+  // Optional comma-separated additional allowed origins/reflect targets.
+  CLIENT_URLS: z.string().optional(),
   API_URL: z
     .string()
     .default(process.env.API_URL || "http://localhost:8080/api"),
@@ -116,8 +118,39 @@ export const env = parsedEnv.success
 
 // console.log("Loaded environment variables:", env);
 
+const normalizeOrigin = (value: string) => value.trim().replace(/\/+$/, "");
+
+export const primaryClientUrl =
+  normalizeOrigin(env.CLIENT_URL) || "http://localhost:5173";
+
+export const allowedClientOrigins = Array.from(
+  new Set(
+    [env.CLIENT_URL, ...String(env.CLIENT_URLS || "").split(",")]
+      .map((value) => normalizeOrigin(value || ""))
+      .filter(Boolean),
+  ),
+);
+
 export const corsOptions = {
-  origin: env.CLIENT_URL,
+  origin: (
+    origin: string | undefined,
+    callback: (error: Error | null, allow?: boolean) => void,
+  ) => {
+    // Same-origin requests,health checks and OAuth callbacks have no Origin.
+    if (!origin) return callback(null, true);
+
+    const requestOrigin = normalizeOrigin(origin);
+
+    if (
+      allowedClientOrigins.length === 0 ||
+      allowedClientOrigins.includes("*") ||
+      allowedClientOrigins.includes(requestOrigin)
+    ) {
+      return callback(null, true);
+    }
+
+    return callback(null, false);
+  },
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
   allowedHeaders: ["Content-Type", "Authorization"],
   credentials: true,

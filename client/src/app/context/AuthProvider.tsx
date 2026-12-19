@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { gamificationService } from '../services/gamificationService';
 import i18n from '../i18n/i18n';
@@ -130,30 +130,43 @@ const getUserFromStorage = (): AuthUser | null => {
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Prevents an old session check from clearing a newer successful login.
+  const sessionGenerationRef = useRef(0);
 
   const clearSession = useCallback(() => {
+    sessionGenerationRef.current += 1;
     setUser(null);
+    setIsLoading(false);
     removeUserFromStorage();
   }, []);
 
   const loadSession = useCallback(async () => {
+    const generation = sessionGenerationRef.current;
+
     // First try to load from localStorage for immediate UI
     const storedUser = getUserFromStorage();
-    if (storedUser) {
+    if (storedUser && generation === sessionGenerationRef.current) {
       setUser(storedUser);
       syncLanguage(storedUser);
     }
 
-    // Then verify with backend (parallel: user fetch + check-in)
+    // Then verify with backend (parallel: user fetch + check-in).
+    // authMiddleware refreshes an expired access token using the refresh cookie,
+    // so the client refresh retry is skipped to avoid clearing a valid login.
     try {
       const [response] = await Promise.all([
-        api.get<MeResponse>('/users/me'),
+        api.get<MeResponse>('/users/me', { skipAuthRefresh: true }),
         gamificationService.checkIn().catch(() => {}),
       ]);
+
+      if (generation !== sessionGenerationRef.current) return;
+
       setUser(response.user);
       saveUserToStorage(response.user);
       syncLanguage(response.user);
     } catch (error) {
+      if (generation !== sessionGenerationRef.current) return;
+
       // Only clear session on explicit auth failures, not transient network errors
       if (error instanceof ApiError && error.status === 401) {
         clearSession();
@@ -161,17 +174,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.warn('Session load failed (keeping cached user):', error);
       }
     } finally {
-      setIsLoading(false);
+      if (generation === sessionGenerationRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [clearSession]);
 
   const refreshUser = useCallback(async () => {
+    const generation = sessionGenerationRef.current;
+
     try {
-      const response = await api.get<MeResponse>('/users/me');
+      const response = await api.get<MeResponse>('/users/me', {
+        skipAuthRefresh: true,
+      });
+
+      if (generation !== sessionGenerationRef.current) return;
+
       setUser(response.user);
       saveUserToStorage(response.user);
       syncLanguage(response.user);
     } catch (error) {
+      if (generation !== sessionGenerationRef.current) return;
+
       if (error instanceof ApiError && error.status === 401) {
         clearSession();
       } else {
@@ -182,28 +206,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = useCallback(async (credentials: Credentials) => {
     const response = await api.post<AuthLoginResponse>('/auth/login', credentials, { skipAuthRefresh: true });
+
+    // Invalidate any session check that started before this login.
+    sessionGenerationRef.current += 1;
+    setIsLoading(false);
     setUser(response.user);
     saveUserToStorage(response.user);
     syncLanguage(response.user);
-    
+
     gamificationService.checkIn().catch(() => {});
-    
+
     return { needsOnboarding: !response.user.onboardingCompleted };
   }, []);
 
   const register = useCallback(async (credentials: Credentials) => {
     const response = await api.post<AuthLoginResponse>('/auth/register', credentials, { skipAuthRefresh: true });
+
+    sessionGenerationRef.current += 1;
+    setIsLoading(false);
     setUser(response.user);
     saveUserToStorage(response.user);
     syncLanguage(response.user);
-    
+
     gamificationService.checkIn().catch(() => {});
-    
+
     return { needsOnboarding: !response.user.onboardingCompleted };
   }, []);
 
   const completeOnboarding = useCallback(async (data: OnboardingData) => {
     await api.post<OnboardingResponse>('/auth/onboarding', data);
+    sessionGenerationRef.current += 1;
     setUser(prev => {
       const updated = prev ? { ...prev, onboardingCompleted: true, language: data.language || prev.language } : null;
       if (updated) {
