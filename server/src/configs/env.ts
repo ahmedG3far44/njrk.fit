@@ -85,16 +85,12 @@ const envSchema = z.object({
 
 const parsedEnv = envSchema.safeParse(process.env);
 
-console.log(
-  parsedEnv.success
-    ? "Environment variables validated successfully."
-    : "Environment validation failed:",
-  parsedEnv.success ? "" : parsedEnv.error.format(),
-);
-
 if (!parsedEnv.success) {
   console.error("Environment validation failed:", parsedEnv.error.format());
-  process.exit(1);
+  throw new Error(
+    "Invalid environment variables. Check your Vercel project Environment Variables (or server/.env). " +
+      JSON.stringify(parsedEnv.error.flatten().fieldErrors),
+  );
 }
 
 export const env = {
