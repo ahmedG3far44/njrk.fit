@@ -7,12 +7,10 @@ import { useAuth } from '../context/AuthProvider';
 import { toast } from 'sonner';
 import { api, ApiError } from '../lib/api';
 import { adminApi, AdminApiError, type AdminUser } from '../admin/lib/adminApi';
+import { API_BASE_URL } from '../lib/apiConfig';
 import { demoCredentials } from '../lib/demoCredentials';
 import NjerkaLogo from './NjerkaLogo';
 import { Button } from './ui/button';
-
-
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8080") as string;
 
 
 interface AuthProps { 

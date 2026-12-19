@@ -30,7 +30,8 @@ class ApiError extends Error {
   }
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
+import { resolveApiUrl } from './apiConfig';
+
 const AUTH_REFRESH_ENDPOINT = import.meta.env.VITE_AUTH_REFRESH_ENDPOINT ?? '/auth/refresh-token';
 
 let refreshPromise: Promise<void> | null = null;
@@ -46,10 +47,7 @@ const responseInterceptors: ResponseInterceptor[] = [
   (response) => response,
 ];
 
-const resolveUrl = (endpoint: string) => {
-  if (/^https?:\/\//.test(endpoint)) return endpoint;
-  return `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
-};
+const resolveUrl = (endpoint: string) => resolveApiUrl(endpoint);
 
 const applyRequestInterceptors = async (config: RequestInit) => {
   let nextConfig = config;

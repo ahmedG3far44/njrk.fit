@@ -1,4 +1,5 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
+import { resolveApiUrl } from '../../lib/apiConfig';
+
 const ADMIN_TOKEN_KEY = 'njerka_admin_token';
 const ADMIN_USER_KEY = 'njerka_admin_user';
 
@@ -30,10 +31,7 @@ const removeAdminUser = () => {
   localStorage.removeItem(ADMIN_USER_KEY);
 };
 
-const resolveUrl = (endpoint: string) => {
-  if (/^https?:\/\//.test(endpoint)) return endpoint;
-  return `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
-};
+const resolveUrl = (endpoint: string) => resolveApiUrl(endpoint);
 
 class AdminApiError extends Error {
   status: number;
