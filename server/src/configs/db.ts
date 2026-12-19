@@ -16,7 +16,7 @@ mongoose.connection.on("disconnected", () => {
 // Cache the connection across serverless invocations.
 let connectionPromise: Promise<typeof mongoose> | null = null;
 
-export const dbConnection = (() => {
+export const getDbConnection = () => {
   if (!connectionPromise) {
     connectionPromise = mongoose.connect(env.MONGODB_URI).catch((err) => {
       connectionPromise = null; // allow retry on next request
@@ -25,6 +25,10 @@ export const dbConnection = (() => {
     });
   }
   return connectionPromise;
-})();
+};
+
+// Start connection eagerly, but prevent unhandled rejection crashes in serverless.
+export const dbConnection = getDbConnection();
+dbConnection.catch(() => {});
 
 export default dbConnection;
